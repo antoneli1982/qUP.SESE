@@ -6,12 +6,37 @@ const c = { Xo: () => '2026-11-12', seseAbsence: () => ({}), Be: {useState: x =>
 vm.createContext(c);
 function load(a,b) { vm.runInContext(html.slice(html.indexOf(a), html.indexOf(b, html.indexOf(a))), c); }
 load('function seseDepartmentPrerequisiteIds(', '// Matriz de competências do departamento:');
+load('function seseInDept(', 'function sesePrunePoly(');
 load('function seseDepartmentMatrixLinks(', '// M\\xEAs vigente da matriz:');
 load('function seseText(', 'function seseExpiry(');
 load('function SesePolyCourses(', 'function sesePolyPrint(');
+load('function seseFilterMatrixByShift(', 'function SesePolyBoard(');
 const data = {departments:[{id:'d',name:'Expedição',prerequisiteTrainingIds:['a','b'],matrixCourses:[{trainingId:'c',demand:4}],matrixCourseOrder:['b','c','a']}], trainingCatalog:[{id:'a',title:'A'},{id:'b',title:'B'},{id:'c',title:'C'}],employees:[{id:'1',name:'Ana',departmentId:'d',admissionDate:'2025-01-01'},{id:'2',name:'Zelia',departmentId:'d',admissionDate:'2020-01-01'},{id:'3',name:'Bia',departmentId:'d',admissionDate:''}],trainings:[],absences:[]};
 assert.deepEqual(Array.from(c.sesePolyMatrix(data,'d').employees,x=>x.id),['2','1','3']);
 assert.deepEqual(Array.from(c.seseDepartmentMatrixLinks(data,'d'),x=>x.trainingId),['b','c','a']);
+const shiftData = {
+  ...data,
+  employees: [
+    { ...data.employees[0], shift: '1º  Adm' },
+    { ...data.employees[1], shift: ' 1º ADM ' },
+    data.employees[2],
+    { id: 'extra', name: 'Clara', departmentId: 'other', extraDepartmentIds: ['d'], shift: '1º' },
+    { id: 'away', name: 'Davi', departmentId: 'd', shift: '2º' },
+    { id: 'other', name: 'Eva', departmentId: 'other', shift: '3º' }
+  ],
+  absences: [{ employeeId: 'away', startDate: '2025-01-01', endDate: '' }]
+};
+const sectorTeam = c.sesePolyMatrix(shiftData, 'd').employees;
+const byShift = shift => c.seseFilterMatrixByShift(sectorTeam, shift);
+const visibleIds = result => Array.from(result.visibleEmployees, employee => employee.id);
+assert.deepEqual(Array.from(byShift('').options), ['1º', '1º ADM', 'Sem turno informado']);
+assert.deepEqual(visibleIds(byShift('1º ADM')), ['2', '1']);
+assert.deepEqual(visibleIds(byShift('1º')), ['extra']);
+assert.deepEqual(visibleIds(byShift('Sem turno informado')), ['3']);
+const absentShift = byShift('3º');
+assert.deepEqual(visibleIds(absentShift), []);
+assert(Array.from(absentShift.options).includes('3º'), 'A selected shift stays available when changing sectors');
+assert.deepEqual(visibleIds(byShift('')), ['2', '1', '3', 'extra'], 'All shifts restores the sector team in admission order');
 function flatten(n) { if(!n || typeof n !== 'object') return []; return [n,...[n.children].flat(Infinity).flatMap(flatten)]; }
 (async () => {
  let saved;
@@ -50,5 +75,5 @@ function flatten(n) { if(!n || typeof n !== 'object') return []; return [n,...[n
  await assert.rejects(move('a','b'));assert.equal(c.movingCourse.current,false);
  let count=0;
  for(const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) { if(m[2].trim() && !/application\/ld\+json/.test(m[1])) {new vm.Script(m[2]);count++;} }
- console.log('Passed: admission ordering, missing dates, course order save/reload, demand preservation, requirement removal, footer order, sector search and '+count+' script syntax checks.');
+ console.log('Passed: shift filtering, admission ordering, missing dates, course order save/reload, demand preservation, requirement removal, footer order, sector search and '+count+' script syntax checks.');
 })();

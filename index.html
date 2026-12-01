@@ -1221,8 +1221,24 @@ function sesePolyPrint(node, fileName) {
   window.addEventListener("afterprint", done);
   setTimeout(() => window.print(), 50);
 }
+function seseFilterMatrixByShift(employees, selectedShift) {
+  const selectedKey = seseText(selectedShift);
+  const shifts = new Map();
+  const visibleEmployees = [];
+  // Mantém o turno escolhido ao trocar de setor, mesmo se a equipe estiver vazia.
+  if (selectedShift) shifts.set(selectedKey, selectedShift);
+  for (const employee of employees) {
+    const label = (employee.shift || "").trim().replace(/\s+/g, " ") || "Sem turno informado";
+    const key = seseText(label);
+    if (!shifts.has(key)) shifts.set(key, label);
+    if (!selectedShift || key === selectedKey) visibleEmployees.push(employee);
+  }
+  const options = [...shifts.values()].sort((a, b) => a.localeCompare(b, "pt-BR", { numeric: true }));
+  return { options, visibleEmployees };
+}
 function SesePolyBoard({ data, departmentId, onDepartment, onSaveDepartment, onSaveLevel, onOpen, disabled }) {
   const [picking, setPicking] = Be.useState(false);
+  const [shift, setShift] = Be.useState("");
   const sheet = Be.useRef(null);
   const draggedCourse = Be.useRef(null), movingCourse = Be.useRef(false);
   const [savingOrder, setSavingOrder] = Be.useState(false);
@@ -1230,6 +1246,7 @@ function SesePolyBoard({ data, departmentId, onDepartment, onSaveDepartment, onS
   const department = departments.find(item => item.id === departmentId) || departments[0];
   if (!department) return null;
   const matrix = sesePolyMatrix(data, department.id);
+  const { options: shiftOptions, visibleEmployees } = seseFilterMatrixByShift(matrix.employees, shift);
   const span = matrix.courses.length + 3;
   const moveCourse = async (id, targetId) => {
     if (disabled || movingCourse.current || id === targetId) return;
@@ -1247,12 +1264,23 @@ function SesePolyBoard({ data, departmentId, onDepartment, onSaveDepartment, onS
     /*#__PURE__*/_jsxs("div", { className: "sese-poly-toolbar", children: [
       /*#__PURE__*/_jsxs("div", { children: [
         /*#__PURE__*/_jsxs("h2", { className: "sese-poly-heading", children: [/*#__PURE__*/_jsx("span", { className: "sese-poly-open-icon", children: /*#__PURE__*/_jsx(dn, { size: 20 }) }), "Matriz de Compet\xEAncia \u2014 " + department.name] }),
-        /*#__PURE__*/_jsx("p", { children: "Pré-requisitos e colaboradores são vinculados automaticamente ao setor atual. As capacitações registradas acompanham o colaborador nas mudanças de setor. Curso obrigatório sem capacitação permanece no nível 0." })
+        /*#__PURE__*/_jsx("p", { children: "Pré-requisitos e colaboradores são vinculados automaticamente ao setor atual. As capacitações registradas acompanham o colaborador nas mudanças de setor. Curso obrigatório sem capacitação permanece no nível 0." }),
+        shift && _jsx("p", { role: "status", children: `${visibleEmployees.length} de ${matrix.employees.length} ${matrix.employees.length === 1 ? "colaborador" : "colaboradores"}` })
       ] }),
       /*#__PURE__*/_jsxs("div", { className: "sese-poly-actions", children: [
-        /*#__PURE__*/_jsx("select", { className: "sese-poly-select", "aria-label": "Setor da matriz", value: department.id, onChange: event => onDepartment(event.target.value), children: departments.map(item => /*#__PURE__*/_jsx("option", { value: item.id, children: item.name }, item.id)) }),
+        _jsxs("label", { className: "sese-poly-filter", children: [
+          _jsx("span", { children: "Setor" }),
+          _jsx("select", { className: "sese-poly-select", "aria-label": "Setor da matriz", value: department.id, onChange: event => onDepartment(event.target.value), children: departments.map(item => _jsx("option", { value: item.id, children: item.name }, item.id)) })
+        ] }),
+        _jsxs("label", { className: "sese-poly-filter", children: [
+          _jsx("span", { children: "Turno" }),
+          _jsxs("select", { className: "sese-poly-select", value: shift, onChange: event => setShift(event.target.value), children: [
+            _jsx("option", { value: "", children: "Todos os turnos" }),
+            shiftOptions.map(label => _jsx("option", { value: label, children: label }, label))
+          ] })
+        ] }),
         /*#__PURE__*/_jsx("button", { type: "button", className: "sese-poly-button primary", disabled, onClick: () => setPicking(true), children: "Escolher cursos" }),
-        /*#__PURE__*/_jsx("button", { type: "button", className: "sese-poly-button", onClick: () => sesePolyPrint(sheet.current, ["Matriz Operacional", "Setor " + department.name, department.matrixIssueDate ? sesePolyMonth(department.matrixIssueDate).replace(" / ", " ") : ""].filter(Boolean).join(" - ").replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim()), children: "Imprimir / PDF" })
+        /*#__PURE__*/_jsx("button", { type: "button", className: "sese-poly-button", onClick: () => sesePolyPrint(sheet.current, ["Matriz Operacional", "Setor " + department.name, shift, department.matrixIssueDate ? sesePolyMonth(department.matrixIssueDate).replace(" / ", " ") : ""].filter(Boolean).join(" - ").replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim()), children: "Imprimir / PDF" })
       ] })
     ] }),
     !disabled && matrix.courses.length > 1 && /*#__PURE__*/_jsx("p", { className: "sese-poly-order-hint", role: "status", children: savingOrder ? "Salvando ordem…" : "Arraste o nome do treinamento para outra coluna ou use as setas ← →. A ordem é salva automaticamente." }),
@@ -1264,6 +1292,7 @@ function SesePolyBoard({ data, departmentId, onDepartment, onSaveDepartment, onS
             /*#__PURE__*/_jsx("img", { className: "sese-poly-logo", src: SESE_LOGO, alt: "SESE" }),
             /*#__PURE__*/_jsxs("div", { className: "sese-poly-top-title", children: [/*#__PURE__*/_jsx("strong", { children: "MATRIZ OPERACIONAL" }), /*#__PURE__*/_jsx("span", { children: "TREINAMENTOS" })] }),
             /*#__PURE__*/_jsxs("div", { className: "sese-poly-top-sector", children: [/*#__PURE__*/_jsx("span", { children: "SETOR" }), /*#__PURE__*/_jsx("strong", { children: department.name.toLocaleUpperCase("pt-BR") })] }),
+            shift && _jsxs("div", { className: "sese-poly-top-sector", children: [_jsx("span", { children: "TURNO" }), _jsx("strong", { children: shift })] }),
             /*#__PURE__*/_jsxs("label", { className: "sese-poly-top-sector sese-poly-manager", children: [/*#__PURE__*/_jsx("span", { children: "GESTOR DA \xC1REA" }), /*#__PURE__*/_jsx(SesePolyInput, { value: department.matrixManager || "", label: "Gestor da \xE1rea de " + department.name, list: "sese-poly-managers", disabled, onSave: value => onSaveDepartment(department.id, { matrixManager: String(value || "").trim() }) }), /*#__PURE__*/_jsx("datalist", { id: "sese-poly-managers", children: [...data.employees].sort((a, b) => a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" })).map(item => /*#__PURE__*/_jsx("option", { value: item.name, children: item.registration ? "Matr\xEDcula " + item.registration : void 0 }, item.id)) })] })
           ] }) }) }),
           /*#__PURE__*/_jsxs("tr", { className: "sese-poly-heads", children: [
@@ -1286,7 +1315,7 @@ function SesePolyBoard({ data, departmentId, onDepartment, onSaveDepartment, onS
           ] })
         ] }),
         /*#__PURE__*/_jsxs("tbody", { children: [
-          matrix.employees.map(employee => {
+          visibleEmployees.map(employee => {
             const away = matrix.absence(employee);
             return /*#__PURE__*/_jsxs("tr", { children: [
               /*#__PURE__*/_jsx("td", { className: "sese-poly-badge" + (away.flagged ? " away" : ""), title: away.active ? "Afastado" : away.flagged ? "Reciclagem pendente ap\xF3s afastamento" : void 0, children: employee.registration || "—" }),
@@ -1305,7 +1334,7 @@ function SesePolyBoard({ data, departmentId, onDepartment, onSaveDepartment, onS
               }),
             ] }, employee.id);
           }),
-          !matrix.employees.length && /*#__PURE__*/_jsx("tr", { children: /*#__PURE__*/_jsx("td", { className: "sese-poly-none", colSpan: span, children: "Nenhum colaborador neste setor." }) })
+          !visibleEmployees.length && _jsx("tr", { children: _jsx("td", { className: "sese-poly-none", colSpan: span, children: shift ? "Nenhum colaborador ativo neste turno no setor." : "Nenhum colaborador ativo neste setor." }) })
         ] }),
       ] }),
       /*#__PURE__*/_jsxs("div", { className: "sese-poly-foot", children: [
@@ -5311,7 +5340,10 @@ html[data-theme=dark] .sese-poly-top-button{color:#8fb8ff}
 .sese-poly-toolbar h2{font-size:1.15rem;font-weight:600;margin:0;display:flex;align-items:center;gap:10px}
 .sese-poly-heading .sese-poly-open-icon{width:36px;height:36px}
 .sese-poly-toolbar p{font-size:.8125rem;color:var(--muted-foreground,#64748b);margin:.25rem 0 0;max-width:60ch}
-.sese-poly-actions{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+.sese-poly-actions{display:flex;flex-wrap:wrap;gap:.5rem;align-items:flex-end;max-width:100%}
+.sese-poly-filter{display:grid;gap:.2rem;min-width:0;max-width:100%;font-size:.875rem}
+.sese-poly-filter>span{font-weight:600}
+@media(max-width:640px){.sese-poly-filter{flex:1 1 12rem}}
 .sese-poly-select,.sese-poly-button,.sese-poly-search{min-height:38px;padding:6px 12px;border:1px solid var(--ui-border,#cbd8e9);border-radius:8px;background:var(--card,#fff);color:inherit;font:inherit;font-size:.8125rem}
 .sese-poly-select{max-width:18rem}
 .sese-poly-button{font-weight:600;cursor:pointer;white-space:nowrap}
