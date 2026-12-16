@@ -3186,7 +3186,7 @@ function SeseCoursePeople({ data, course, onClose, onAdd }) {
   });
 }
 // Cadastro em lote: lista de colaboradores (A–Z ou matrícula); um clique registra o curso como realizado.
-function SeseCourseBatch({ data, course, busy, locked, onSave, onClose, onPeople }) {
+function SeseCourseBatch({ data, course, busy, locked, onSave, onRemove, onClose, onPeople }) {
   const h = Be.createElement;
   const today = Xo();
   const autoExpiry = value => !value ? "" : course.validityMonths ? seseExpiry(value, course.validityMonths) : course.expiryDays != null && course.expiryDays >= 0 ? seseAddDays(value, course.expiryDays) : "";
@@ -3222,6 +3222,23 @@ function SeseCourseBatch({ data, course, busy, locked, onSave, onClose, onPeople
     catch (err) { setError(err instanceof Error ? err.message : "N\xE3o foi poss\xEDvel salvar. Tente novamente."); }
     finally { setSaving(null); setConfirmAll(false); }
   }
+  async function togglePerson(item, event) {
+    if (disabled || event.detail > 1) return;
+    if (!doneOnDate.has(item.id)) return add([item.id], item.id);
+    setConfirmAll(false);
+    setError("");
+    const matches = records.filter(record => record.employeeId === item.id && record.date === date);
+    if (matches.length !== 1) {
+      setError("Há mais de um registro para " + item.name + " nesta data. Confira os lançamentos em Treinamentos realizados antes de remover.");
+      return;
+    }
+    const person = item.name + (item.registration ? " (" + item.registration + ")" : "");
+    if (!window.confirm("Remover " + person + " do treinamento “" + course.title + "” de " + Ql(date) + "?\\n\\nO cadastro e os demais treinamentos serão mantidos.")) return;
+    setSaving(item.id);
+    try { await onRemove(matches[0]); }
+    catch (err) { setError(err instanceof Error ? err.message : "Não foi possível remover a participação."); }
+    finally { setSaving(null); }
+  }
   const changeDate = value => {
     setDate(value); setConfirmAll(false);
     if (!expiryTouched) setExpiry(autoExpiry(value));
@@ -3233,7 +3250,7 @@ function SeseCourseBatch({ data, course, busy, locked, onSave, onClose, onPeople
       className: "form-dialog sese-people-dialog sese-course-dialog sese-batch-dialog",
       children: [_jsxs(YA, { children: [
         _jsx(UA, { children: "Cadastrar pessoas: " + course.title }),
-        _jsx(QA, { children: "Clique em Adicionar para registrar o curso como realizado. " + (doneOnDate.size ? (doneOnDate.size === 1 ? "1 pessoa registrada" : doneOnDate.size + " pessoas registradas") + " em " + Ql(date) + "." : "Ningu\xE9m registrado em " + Ql(date) + " ainda.") })
+        _jsx(QA, { children: "Clique no nome para adicionar. Clique novamente para remover a participação nesta data. " + (doneOnDate.size ? (doneOnDate.size === 1 ? "1 pessoa registrada" : doneOnDate.size + " pessoas registradas") + " em " + Ql(date) + "." : "Ningu\xE9m registrado em " + Ql(date) + " ainda.") })
       ] }),
       h("div", { className: "sese-batch-fields" },
         h("label", { className: "field" }, "Realizado em", h("input", { type: "date", value: date, max: today, required: true, onChange: event => changeDate(event.target.value) })),
@@ -3256,17 +3273,17 @@ function SeseCourseBatch({ data, course, busy, locked, onSave, onClose, onPeople
       error && h("p", { className: "sese-batch-error", role: "alert" }, error),
       list.length ? h("ul", { className: "sese-people-list sese-batch-list" }, list.map(item => {
         const done = doneOnDate.has(item.id), last = lastBy.get(item.id);
+        const toggle = event => togglePerson(item, event);
+        const action = (done ? "Remover " : "Adicionar ") + item.name + " em " + Ql(date);
         return h("li", { key: item.id, className: done ? "is-done" : "" },
           h("span", { className: "sese-people-avatar" }, done ? h(un, { size: 16 }) : h(SesePersonIcon, { size: 16 })),
           h("span", { className: "sese-people-info" },
-            h("strong", null, item.name),
+            h("button", {type:"button", className:"sese-toggle-name", disabled, onClick:toggle, "aria-pressed":done, title:action}, item.name),
             h("small", null, [item.registration ? "Matr\xEDcula " + item.registration : "Sem matr\xEDcula", deptName(item.departmentId)].filter(Boolean).join(" \xB7 ")),
             !done && last ? h("small", { className: "sese-batch-last" }, "J\xE1 fez em " + Ql(last.date)) : null,
             h(SeseAbsenceBadge, { data, employeeId: item.id })),
-          done
-            ? h(vi, { tone: "green" }, "✓ Realizado")
-            : h("button", { type: "button", className: "btn outline sese-batch-add", disabled, "aria-label": "Adicionar " + item.name + " como realizado", onClick: () => add([item.id], item.id) },
-              saving === item.id ? "Salvando…" : [h(SeseUserPlusIcon, { key: "i", size: 16 }), "Adicionar"]));
+          h("button", { type: "button", className: "btn outline sese-batch-add" + (done ? " sese-batch-done" : ""), disabled, "aria-label":action, onClick:toggle },
+            saving === item.id ? "Salvando…" : done ? "✓ Realizado · Remover" : [h(SeseUserPlusIcon, { key: "i", size: 16 }), "Adicionar"]));
       })) : h("p", { className: "muted" }, term ? "Ningu\xE9m encontrado para “" + query + "”." : "Nenhum colaborador neste setor."),
       h("div", { className: "sese-people-footer" },
         onPeople ? h("button", { type: "button", className: "btn outline", onClick: onPeople }, h(il, { size: 17 }), "Ver quem fez") : null,
@@ -3763,6 +3780,14 @@ function Rh() {
     }
   }
   async function seseUnlink(linkId) {try {const next=structuredClone(e);next.departmentTrainings=next.departmentTrainings.filter(item=>item.id!==linkId);await Ct(next);}catch(err){El.error(err.message);}}
+  async function seseRemoveParticipation(course, record) {
+    const keyOf = seseCourseKeyer(e);
+    const matches = e.trainings.filter(entry => entry.employeeId === record.employeeId && entry.date === record.date && keyOf(entry) === course.key);
+    if (matches.length !== 1 || matches[0].id !== record.id) throw Error("Os registros mudaram. Confira a lista antes de tentar novamente.");
+    const next = structuredClone(e);
+    next.trainings.splice(e.trainings.indexOf(matches[0]), 1);
+    await Ct(next);
+  }
   async function seseBatchTraining(course, ids, fields) {
     if (!fields.date) throw Error("Informe a data em que o treinamento foi realizado.");
     if (fields.date > Xo()) throw Error("Registre a data em que o treinamento foi realizado (n\xE3o pode ser futura).");
@@ -5242,7 +5267,7 @@ function Rh() {
     seseRelId && (0,A.jsx)(SeseCourseRelation,{data:e,employeeId:seseRelId,onClose:()=>setSeseRelId(null)}),
     sesePeopleDept && e.departments.some(S => S.id === sesePeopleDept) && (0,A.jsx)(SeseDepartmentPeople,{data:e,departmentId:sesePeopleDept,onClose:()=>setSesePeopleDept(null),onOpenList:()=>{const id=sesePeopleDept;setSesePeopleDept(null);Ht("employees");p(id);},onEdit:v||(!l&&(d||!!f))?null:id=>{setSesePeopleDept(null);ot("employee",id);}}),
     seseCourseView && seseCourseView.mode==="people" && (0,A.jsx)(SeseCoursePeople,{data:e,course:seseCourseView.course,onClose:()=>setSeseCourseView(null),onAdd:()=>setSeseCourseView({mode:"add",course:seseCourseView.course})}),
-    seseCourseView && seseCourseView.mode==="add" && (0,A.jsx)(SeseCourseBatch,{data:e,course:seseCourseView.course,busy:v,locked:!l&&(d||!!f),onSave:(ids,fields)=>seseBatchTraining(seseCourseView.course,ids,fields),onClose:()=>setSeseCourseView(null),onPeople:()=>setSeseCourseView({mode:"people",course:seseCourseView.course})}),
+    seseCourseView && seseCourseView.mode==="add" && (0,A.jsx)(SeseCourseBatch,{data:e,course:seseCourseView.course,busy:v,locked:!l&&(d||!!f),onRemove:record=>seseRemoveParticipation(seseCourseView.course,record),onSave:(ids,fields)=>seseBatchTraining(seseCourseView.course,ids,fields),onClose:()=>setSeseCourseView(null),onPeople:()=>setSeseCourseView({mode:"people",course:seseCourseView.course})}),
     seseAbsenceId && (0,A.jsx)(SeseAbsenceEditor,{data:e,employeeId:seseAbsenceId,busy:v,onSave:seseSaveAbsence,onClose:()=>setSeseAbsenceId(null)}),
     (0, A.jsx)(Jw, {
       theme: "light",
@@ -5395,6 +5420,12 @@ html[data-theme=dark] .sese-sort-toggle button.active{background:rgba(143,184,25
 .sese-batch-list{max-height:max(200px,calc(100dvh - 590px))}
 .sese-batch-list li.is-done .sese-people-avatar{background:rgba(22,163,74,.12);color:#16a34a}
 html[data-theme=dark] .sese-batch-list li.is-done .sese-people-avatar{background:rgba(74,222,128,.15);color:#4ade80}
+.sese-toggle-name{appearance:none;border:0;background:none;color:inherit;font:inherit;font-weight:700;padding:3px 0;text-align:left;overflow-wrap:anywhere;cursor:pointer}
+.sese-toggle-name:hover:not(:disabled){text-decoration:underline}
+.sese-toggle-name:disabled{cursor:default}
+.sese-batch-list .sese-batch-done{color:#137245!important;border-color:#469e71!important;white-space:normal;max-width:42%}
+html[data-theme=dark] .sese-batch-list .sese-batch-done{color:#86efac!important}
+.sese-batch-list .sese-batch-done:hover:not(:disabled){background:#a71732!important;color:white!important;border-color:#a71732!important}
 .sese-batch-add{width:auto!important;flex:0 0 auto;min-height:34px!important;padding:6px 12px!important;color:#0066ff;border-color:rgba(0,102,255,.35)!important}
 .sese-batch-add:hover:not(:disabled){background:rgba(0,102,255,.08)}
 .sese-batch-add:disabled{opacity:.5;cursor:not-allowed}
@@ -6272,6 +6303,8 @@ Cuidado: tornar global um curso com muitos requisitos muda a **aptidão de todo 
 
 - **“Ver quem fez”** — lista as pessoas que já fizeram (com data e vencimento).
 - **“Cadastrar várias pessoas neste curso”** — abre a tela **Cadastrar pessoas**: você define **Realizado em**, **Tempo total (HH:MM)** e **Vencimento**, busca por **nome, matrícula ou setor**, filtra por setor e clica **Adicionar** em cada pessoa — ou **Confirmar** para adicionar **todos os listados** de uma vez.
+
+Para corrigir uma participação, selecione a data do treinamento e clique novamente no nome ou em **Realizado · Remover**. Confira os dados e confirme. Os registros de outras datas permanecem no histórico.
 
 O contador mostra “1 pessoa registrada” / “N pessoas registradas”. Se alguém já tiver o curso naquela data, o sistema não duplica.`,
   rel: ["treino-registrar","catalogo-oque"]
